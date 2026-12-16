@@ -28,7 +28,8 @@ from .const import (
 _LOG = logging.getLogger(__name__)
 
 _TIMEOUT = aiohttp.ClientTimeout(total=45)
-_EARLY_REFRESH_S = 120
+_EARLY_REFRESH_S = 600
+_KEEP_ALIVE_WINDOW_S = 900
 _MAX_PAGES = 8
 
 USERS = "/users/v1"
@@ -74,14 +75,16 @@ class TokenSet:
     kind: str = "Bearer"
     refresh: str | None = None
     expires_at: float = 0.0
+    cookies: dict[str, str] = field(default_factory=dict)
 
     @classmethod
-    def from_login(cls, data: dict[str, Any]) -> TokenSet:
+    def from_login(cls, data: dict[str, Any], previous: TokenSet | None = None) -> TokenSet:
         lifetime = data.get("expiresIn") or data.get("tokenExpireTimeInSeconds") or 3600
         return cls(
             access=str(data["accessToken"]),
             kind=str(data.get("tokenType") or "Bearer"),
-            refresh=data.get("refreshToken"),
+            # Reîmprospătarea nu trimite mereu un refresh token nou: îl păstrăm pe cel vechi.
+            refresh=data.get("refreshToken") or (previous.refresh if previous else None),
             expires_at=time.time() + float(lifetime),
         )
 
@@ -94,6 +97,7 @@ class TokenSet:
             kind=data.get("kind", "Bearer"),
             refresh=data.get("refresh"),
             expires_at=float(data.get("expires_at", 0)),
+            cookies=dict(data.get("cookies") or {}),
         )
 
     def as_store(self) -> dict[str, Any]:
@@ -102,17 +106,27 @@ class TokenSet:
             "kind": self.kind,
             "refresh": self.refresh,
             "expires_at": self.expires_at,
+            "cookies": dict(self.cookies),
         }
 
     @property
+    def bare(self) -> str:
+        """Tokenul de acces fără prefixul „Bearer ”."""
+        prefix = self.kind.lower() + " "
+        if self.access.lower().startswith(prefix):
+            return self.access[len(prefix):]
+        return self.access
+
+    @property
     def header(self) -> str:
-        if self.access.lower().startswith(self.kind.lower() + " "):
-            return self.access
-        return f"{self.kind} {self.access}"
+        return f"{self.kind} {self.bare}"
+
+    def expires_within(self, seconds: float) -> bool:
+        return time.time() > self.expires_at - seconds
 
     @property
     def stale(self) -> bool:
-        return time.time() > self.expires_at - _EARLY_REFRESH_S
+        return self.expires_within(_EARLY_REFRESH_S)
 
 
 @dataclass
@@ -124,7 +138,14 @@ class MylineClient:
     password: str
     tokens: TokenSet | None = None
     on_tokens: Any = None  # apelat cu TokenSet după fiecare token nou
+    cookies: dict[str, str] = field(default_factory=dict)
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+
+    def __post_init__(self) -> None:
+        # Cookie-urile primite la verificarea în 2 pași țin minte dispozitivul;
+        # fără ele, Myline cere iar codul la următoarea autentificare.
+        if self.tokens is not None and not self.cookies:
+            self.cookies = dict(self.tokens.cookies)
 
     # ------------------------------------------------------------------ #
     # Autentificare
@@ -152,19 +173,45 @@ class MylineClient:
         )
         return self._accept_tokens(data)
 
-    async def _renew(self) -> None:
-        """Reîmprospătează tokenul; dacă nu merge, se autentifică din nou."""
-        if self.tokens is not None:
+    async def _refresh(self) -> bool:
+        """Cere un token nou pe baza celui curent, la fel ca site-ul Myline."""
+        if self.tokens is None:
+            return False
+        candidates = [self.tokens.bare]
+        if self.tokens.refresh and self.tokens.refresh not in candidates:
+            candidates.append(self.tokens.refresh)
+        for token in candidates:
             try:
                 data = await self._raw(
                     "POST",
                     f"{USERS}/userauth/refresh-token",
-                    json={"token": self.tokens.refresh or self.tokens.access},
+                    json={"token": token},
+                    authed=True,
                 )
                 self._accept_tokens(data)
-                return
+                return True
             except MylineError as err:
-                _LOG.debug("Reîmprospătarea tokenului a eșuat (%s), reautentificare", err)
+                _LOG.debug("Reîmprospătarea tokenului a eșuat: %s", err)
+        return False
+
+    async def keep_alive(self) -> None:
+        """Ține sesiunea deschisă între actualizări, fără autentificare nouă.
+
+        Tokenul Myline expiră mult mai repede decât intervalul de actualizare;
+        dacă apucă să expire, singura cale e o autentificare nouă, care poate
+        cere iar codul de verificare.
+        """
+        async with self._lock:
+            if self.tokens is None or not self.tokens.expires_within(_KEEP_ALIVE_WINDOW_S):
+                return
+            if not await self._refresh():
+                _LOG.info("Nu am putut prelungi sesiunea Myline; reîncerc la următoarea actualizare")
+
+    async def _renew(self) -> None:
+        """Reîmprospătează tokenul; dacă nu merge, se autentifică din nou."""
+        if await self._refresh():
+            return
+        _LOG.debug("Tokenul nu a putut fi reîmprospătat, reautentificare")
         try:
             await self.sign_in()
         except MylineSecondFactor as err:
@@ -175,7 +222,8 @@ class MylineClient:
     def _accept_tokens(self, data: Any) -> TokenSet:
         if not isinstance(data, dict) or not data.get("accessToken"):
             raise MylineError("Răspuns de autentificare neașteptat")
-        self.tokens = TokenSet.from_login(data)
+        self.tokens = TokenSet.from_login(data, self.tokens)
+        self.tokens.cookies = dict(self.cookies)
         if self.on_tokens:
             self.on_tokens(self.tokens)
         return self.tokens
@@ -213,6 +261,8 @@ class MylineClient:
         }
         if authed and self.tokens is not None:
             headers["Authorization"] = self.tokens.header
+        if self.cookies:
+            headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.cookies.items())
         return headers
 
     async def _raw(
@@ -235,6 +285,7 @@ class MylineClient:
                 timeout=_TIMEOUT,
             ) as resp:
                 status = resp.status
+                self._keep_cookies(resp)
                 try:
                     body = await resp.json(content_type=None)
                 except (ValueError, aiohttp.ContentTypeError):
@@ -243,6 +294,13 @@ class MylineClient:
             raise MylineError(f"Myline nu răspunde: {err}") from err
 
         return self._unwrap(status, body, path)
+
+    def _keep_cookies(self, resp: aiohttp.ClientResponse) -> None:
+        for name, morsel in resp.cookies.items():
+            if morsel.value and morsel["max-age"] not in ("0", 0):
+                self.cookies[name] = morsel.value
+            else:
+                self.cookies.pop(name, None)
 
     @staticmethod
     def _unwrap(status: int, body: Any, path: str) -> Any:
@@ -289,11 +347,14 @@ class MylineClient:
             elif self.tokens.stale:
                 await self._renew()
 
+        used = self.tokens
         try:
             return await self._raw(method, path, json=json, params=params, authed=True)
         except MylineAuthError:
             async with self._lock:
-                await self._renew()
+                # Cererile paralele pot primi toate 401; reînnoim o singură dată.
+                if self.tokens is used:
+                    await self._renew()
             return await self._raw(method, path, json=json, params=params, authed=True)
 
     async def _pages(self, path: str, params: dict[str, Any]) -> list[dict[str, Any]]:

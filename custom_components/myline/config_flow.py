@@ -6,6 +6,7 @@ from collections.abc import Mapping
 import logging
 from typing import Any
 
+import aiohttp
 import voluptuous as vol
 
 from homeassistant.config_entries import (
@@ -189,7 +190,7 @@ class MylineConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _try_login(self, errors: dict[str, str]) -> ConfigFlowResult | None:
         self._client = MylineClient(
-            http=async_create_clientsession(self.hass),
+            http=async_create_clientsession(self.hass, cookie_jar=aiohttp.DummyCookieJar()),
             email=self._email,
             password=self._password,
         )

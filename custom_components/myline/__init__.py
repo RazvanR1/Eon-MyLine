@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
+import aiohttp
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
@@ -14,6 +15,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers.event import async_track_time_interval
 
 from .api import MylineClient, MylineError, TokenSet
 from .const import (
@@ -26,6 +28,8 @@ from .const import (
     SERVICE_SEND_READING,
 )
 from .coordinator import MylineCoordinator
+
+KEEP_ALIVE_EVERY = timedelta(minutes=5)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -97,7 +101,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MylineEntry) -> bool:
         )
 
     client = MylineClient(
-        http=async_create_clientsession(hass),
+        http=async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar()),
         email=entry.data[CONF_EMAIL],
         password=entry.data[CONF_PASSWORD],
         tokens=TokenSet.from_store(entry.data.get(CONF_TOKENS)),
@@ -116,6 +120,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: MylineEntry) -> bool:
         await coord.async_config_entry_first_refresh()
 
     entry.runtime_data = MylineRuntime(client=client, contracts=contracts)
+
+    async def _keep_alive(_now: Any) -> None:
+        await client.keep_alive()
+
+    entry.async_on_unload(
+        async_track_time_interval(hass, _keep_alive, KEEP_ALIVE_EVERY, name="Myline keep-alive")
+    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_options_changed))
     return True
