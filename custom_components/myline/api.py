@@ -76,6 +76,7 @@ class TokenSet:
     refresh: str | None = None
     expires_at: float = 0.0
     cookies: dict[str, str] = field(default_factory=dict)
+    needs_code: bool = False
 
     @classmethod
     def from_login(cls, data: dict[str, Any], previous: TokenSet | None = None) -> TokenSet:
@@ -98,6 +99,7 @@ class TokenSet:
             refresh=data.get("refresh"),
             expires_at=float(data.get("expires_at", 0)),
             cookies=dict(data.get("cookies") or {}),
+            needs_code=bool(data.get("needs_code")),
         )
 
     def as_store(self) -> dict[str, Any]:
@@ -107,6 +109,7 @@ class TokenSet:
             "refresh": self.refresh,
             "expires_at": self.expires_at,
             "cookies": dict(self.cookies),
+            "needs_code": self.needs_code,
         }
 
     @property
@@ -139,6 +142,7 @@ class MylineClient:
     tokens: TokenSet | None = None
     on_tokens: Any = None  # apelat cu TokenSet după fiecare token nou
     cookies: dict[str, str] = field(default_factory=dict)
+    needs_code: bool = False
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     def __post_init__(self) -> None:
@@ -146,6 +150,8 @@ class MylineClient:
         # fără ele, Myline cere iar codul la următoarea autentificare.
         if self.tokens is not None and not self.cookies:
             self.cookies = dict(self.tokens.cookies)
+        if self.tokens is not None and self.tokens.needs_code:
+            self.needs_code = True
 
     # ------------------------------------------------------------------ #
     # Autentificare
@@ -160,9 +166,18 @@ class MylineClient:
         try:
             data = await self._raw("POST", f"{USERS}/userauth/login", json=body)
         except MylineError as err:
-            self._classify_login_error(err)
+            try:
+                self._classify_login_error(err)
+            except MylineSecondFactor:
+                self.needs_code = True
+                raise
             raise
         return self._accept_tokens(data)
+
+    def _code_required(self) -> MylineAuthError:
+        # Cu verificarea în 2 pași, o autentificare automată ar trimite un
+        # email/SMS cu cod la fiecare încercare. Lăsăm utilizatorul să o facă.
+        return MylineAuthError("Sesiunea a expirat și contul cere din nou codul de verificare")
 
     async def confirm_code(self, uuid: str, code: str) -> TokenSet:
         """Trimite codul primit pe SMS/email pentru autentificarea în 2 pași."""
@@ -211,6 +226,8 @@ class MylineClient:
         """Reîmprospătează tokenul; dacă nu merge, se autentifică din nou."""
         if await self._refresh():
             return
+        if self.needs_code:
+            raise self._code_required()
         _LOG.debug("Tokenul nu a putut fi reîmprospătat, reautentificare")
         try:
             await self.sign_in()
@@ -224,6 +241,7 @@ class MylineClient:
             raise MylineError("Răspuns de autentificare neașteptat")
         self.tokens = TokenSet.from_login(data, self.tokens)
         self.tokens.cookies = dict(self.cookies)
+        self.tokens.needs_code = self.needs_code
         if self.on_tokens:
             self.on_tokens(self.tokens)
         return self.tokens
@@ -340,6 +358,8 @@ class MylineClient:
         """Cerere autentificată, cu reîmprospătare automată a tokenului."""
         async with self._lock:
             if self.tokens is None:
+                if self.needs_code:
+                    raise self._code_required()
                 try:
                     await self.sign_in()
                 except MylineSecondFactor as err:
