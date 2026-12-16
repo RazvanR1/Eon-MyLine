@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Cont Myline",
+        "description": "Introdu emailul și parola contului E.ON Myline.",
+        "data": {
+          "email": "Email",
+          "password": "Parolă"
+        }
+      },
+      "code": {
+        "title": "Verificare în 2 pași",
+        "description": "Am cerut un cod de verificare. L-ai primit pe {where}.",
+        "data": {
+          "code": "Cod de verificare"
+        }
+      },
+      "contracts": {
+        "title": "Contracte",
+        "description": "Alege contractele pe care vrei să le urmărești. Dacă lista e goală, scrie numărul contractului (cod client) de pe factură.",
+        "data": {
+          "contracts": "Contracte găsite",
+          "manual_contract": "Număr contract (opțional)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Autentificare din nou",
+        "description": "Sesiunea pentru {email} a expirat. Introdu din nou parola.",
+        "data": {
+          "password": "Parolă"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Email sau parolă greșite.",
+      "cannot_connect": "Nu mă pot conecta la Myline. Încearcă mai târziu.",
+      "captcha": "E.ON a cerut verificare captcha. Intră o dată în Myline din browser, apoi încearcă din nou.",
+      "bad_code": "Codul nu este corect sau a expirat.",
+      "bad_contract": "Numărul contractului nu pare corect.",
+      "pick_one": "Alege cel puțin un contract."
+    },
+    "abort": {
+      "already_configured": "Contul este deja adăugat.",
+      "reauth_successful": "Gata, te-ai autentificat din nou."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Setări Myline",
+        "data": {
+          "refresh_hours": "Actualizare la fiecare (ore)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "meter_index": {
+        "name": "Index contor"
+      },
+      "amount_due": {
+        "name": "De plată"
+      },
+      "open_invoices": {
+        "name": "Facturi neachitate"
+      },
+      "due_date": {
+        "name": "Scadență"
+      },
+      "days_to_due": {
+        "name": "Zile până la scadență"
+      },
+      "last_invoice": {
+        "name": "Ultima factură"
+      },
+      "invoice_archive": {
+        "name": "Facturi achitate"
+      },
+      "last_payment": {
+        "name": "Ultima plată"
+      },
+      "paid_this_year": {
+        "name": "Plătit anul acesta"
+      },
+      "usage_last_month": {
+        "name": "Consum ultima lună"
+      },
+      "usage_this_year": {
+        "name": "Consum anul acesta"
+      },
+      "reading_history": {
+        "name": "Istoric indexuri"
+      },
+      "convention": {
+        "name": "Convenție luna aceasta"
+      },
+      "contract": {
+        "name": "Contract"
+      }
+    },
+    "binary_sensor": {
+      "reading_window": {
+        "name": "Perioadă de autocitire"
+      },
+      "overdue": {
+        "name": "Facturi întârziate"
+      }
+    },
+    "number": {
+      "reading_to_send": {
+        "name": "Index de trimis"
+      }
+    },
+    "button": {
+      "send_reading": {
+        "name": "Trimite indexul"
+      }
+    }
+  },
+  "services": {
+    "trimite_index": {
+      "name": "Trimite indexul",
+      "description": "Trimite autocitirea contorului către E.ON.",
+      "fields": {
+        "device_id": {
+          "name": "Contract",
+          "description": "Dispozitivul Myline (contractul)."
+        },
+        "valoare": {
+          "name": "Valoare",
+          "description": "Indexul citit de pe contor."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Myline account",
+        "description": "Enter the email and password of your E.ON Myline account.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "code": {
+        "title": "Two-step verification",
+        "description": "A verification code was sent to {where}.",
+        "data": {
+          "code": "Verification code"
+        }
+      },
+      "contracts": {
+        "title": "Contracts",
+        "description": "Pick the contracts to follow. If the list is empty, type the contract (client code) number from your bill.",
+        "data": {
+          "contracts": "Contracts found",
+          "manual_contract": "Contract number (optional)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "The session for {email} expired. Enter your password again.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Wrong email or password.",
+      "cannot_connect": "Cannot reach Myline. Try again later.",
+      "captcha": "E.ON asked for a captcha. Sign in to Myline once in a browser, then try again.",
+      "bad_code": "The code is wrong or expired.",
+      "bad_contract": "This contract number does not look right.",
+      "pick_one": "Pick at least one contract."
+    },
+    "abort": {
+      "already_configured": "This account is already added.",
+      "reauth_successful": "Signed in again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Myline settings",
+        "data": {
+          "refresh_hours": "Refresh every (hours)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "meter_index": {
+        "name": "Meter reading"
+      },
+      "amount_due": {
+        "name": "Amount due"
+      },
+      "open_invoices": {
+        "name": "Unpaid invoices"
+      },
+      "due_date": {
+        "name": "Due date"
+      },
+      "days_to_due": {
+        "name": "Days until due"
+      },
+      "last_invoice": {
+        "name": "Last invoice"
+      },
+      "invoice_archive": {
+        "name": "Paid invoices"
+      },
+      "last_payment": {
+        "name": "Last payment"
+      },
+      "paid_this_year": {
+        "name": "Paid this year"
+      },
+      "usage_last_month": {
+        "name": "Latest month usage"
+      },
+      "usage_this_year": {
+        "name": "Usage this year"
+      },
+      "reading_history": {
+        "name": "Reading history"
+      },
+      "convention": {
+        "name": "Convention this month"
+      },
+      "contract": {
+        "name": "Contract"
+      }
+    },
+    "binary_sensor": {
+      "reading_window": {
+        "name": "Self-reading window"
+      },
+      "overdue": {
+        "name": "Overdue invoices"
+      }
+    },
+    "number": {
+      "reading_to_send": {
+        "name": "Reading to send"
+      }
+    },
+    "button": {
+      "send_reading": {
+        "name": "Send reading"
+      }
+    }
+  },
+  "services": {
+    "trimite_index": {
+      "name": "Send meter reading",
+      "description": "Send the meter self-reading to E.ON.",
+      "fields": {
+        "device_id": {
+          "name": "Contract",
+          "description": "The Myline device (contract)."
+        },
+        "valoare": {
+          "name": "Value",
+          "description": "The reading from the meter."
+        }
+      }
+    }
+  }
+}

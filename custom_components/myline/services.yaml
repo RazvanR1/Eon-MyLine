@@ -1,0 +1,15 @@
+trimite_index:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: myline
+    valoare:
+      required: true
+      example: 1234
+      selector:
+        number:
+          min: 0
+          max: 9999999
+          mode: box
