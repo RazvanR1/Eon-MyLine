@@ -66,11 +66,28 @@ def _invoice_row(inv: dict[str, Any]) -> dict[str, Any]:
 
 
 def _to_pay(s: ContractSnapshot) -> float:
-    if s.balance:
-        for key in ("balancePay", "balance"):
-            if s.balance.get(key) not in (None, ""):
-                return round(max(to_float(s.balance[key]), 0.0), 2)
+    # "balancePay" e un indicator (se poate plăti), suma e în "balance".
+    value = s.balance.get("balance") if s.balance else None
+    if isinstance(value, (int, float, str)) and not isinstance(value, bool) and value != "":
+        return round(max(to_float(value), 0.0), 2)
     return round(sum(to_float(i.get("balanceValue")) for i in s.unpaid), 2)
+
+
+def _address(value: Any) -> str | None:
+    if not isinstance(value, dict):
+        return value or None
+    street = value.get("street") or {}
+    kind = (street.get("streetType") or {}).get("label") or ""
+    locality = value.get("locality") or {}
+    parts = [
+        " ".join(p for p in (kind, street.get("streetName")) if p),
+        f"nr. {value['streetNumber']}" if value.get("streetNumber") else "",
+        f"bl. {value['building']}" if value.get("building") else "",
+        f"ap. {value['apartment']}" if value.get("apartment") else "",
+        locality.get("localityName") or "",
+        value.get("countyName") or locality.get("countyName") or "",
+    ]
+    return ", ".join(p for p in parts if p) or None
 
 
 def _days_left(s: ContractSnapshot) -> int | None:
@@ -174,8 +191,9 @@ def _convention_attrs(s: ContractSnapshot) -> dict[str, Any]:
 
 def _contract_attrs(s: ContractSnapshot) -> dict[str, Any]:
     d = s.details
-    address = d.get("consumptionPointAddress") or d.get("address")
+    address = _address(d.get("consumptionPointAddress") or d.get("address"))
     return {
+        "numar_contract": d.get("contract"),
         "produs": d.get("productName"),
         "tip": d.get("utilityType"),
         "cod_loc_consum": d.get("consumptionPointCode"),
@@ -217,7 +235,8 @@ SPECS: tuple[MylineSensorSpec, ...] = (
         read=_to_pay,
         extra=lambda s: {
             "sold": s.balance.get("balance"),
-            "de_plata": s.balance.get("balancePay"),
+            "se_poate_plati": s.balance.get("balancePay"),
+            "la_data": s.balance.get("date"),
             "garantie_neachitata": s.balance.get("hasUnpaidGuarantee"),
             "rambursare_in_curs": s.balance.get("refundInProcess"),
         },
@@ -304,7 +323,7 @@ SPECS: tuple[MylineSensorSpec, ...] = (
     ),
     MylineSensorSpec(
         key="contract",
-        read=lambda s: s.details.get("productName") or s.details.get("contractName") or None,
+        read=lambda s: s.details.get("contractName") or s.details.get("productName") or s.details.get("pod"),
         extra=_contract_attrs,
         icon="mdi:file-sign",
         entity_category=EntityCategory.DIAGNOSTIC,

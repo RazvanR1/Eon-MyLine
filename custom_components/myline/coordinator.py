@@ -53,8 +53,9 @@ class ContractSnapshot:
 
     @property
     def unit(self) -> str:
-        kind = str(self.details.get("utilityType") or "").lower()
-        if kind.startswith(("el", "en", "power")) or kind in ("02", "e"):
+        """Unitatea de măsură: m³ la gaz, kWh la energie electrică."""
+        kind = str(self.details.get("utilityType") or "").strip().lower()
+        if kind in ("01", "1") or kind.startswith(("el", "energ", "power", "curent")):
             return "kWh"
         return "m³"
 
