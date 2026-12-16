@@ -1,3 +1,5 @@
+<img src="custom_components/myline/brand/icon.png" width="96" alt="Myline">
+
 # Myline (E.ON România) pentru Home Assistant
 
 Integrare neoficială care aduce în Home Assistant datele din contul tău **E.ON Myline**: indexul contorului, facturile, plățile, consumul și convenția de consum. Poți trimite și autocitirea direct din Home Assistant.
@@ -16,7 +18,7 @@ Pentru fiecare contract ales apare un dispozitiv „Myline xxxx” cu:
 | De plată | soldul de plată în RON |
 | Facturi neachitate | numărul lor, cu lista în atribute |
 | Facturi întârziate | pornit dacă ai facturi trecute de scadență |
-| Scadență / Zile până la scadență | cea mai apropiată scadență |
+| Scadență / Zile până la scadență | data și zilele rămase, sau „Nicio factură de plată” / „Întârziată cu N zile” |
 | Ultima factură / Facturi achitate | valoarea ultimei facturi și arhiva |
 | Ultima plată / Plătit anul acesta | plățile tale |
 | Consum ultima lună / Consum anul acesta | din graficul de consum Myline |
