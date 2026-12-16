@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfTime
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -90,9 +90,39 @@ def _address(value: Any) -> str | None:
     return ", ".join(p for p in parts if p) or None
 
 
+NOTHING_DUE = "Nicio factură de plată"
+
+
+def _due_text(s: ContractSnapshot) -> str:
+    due = s.next_due
+    return due.strftime("%d.%m.%Y") if due else NOTHING_DUE
+
+
 def _days_left(s: ContractSnapshot) -> int | None:
     due = s.next_due
     return (due - dt_util.now().date()).days if due else None
+
+
+def _days_text(s: ContractSnapshot) -> str:
+    days = _days_left(s)
+    if days is None:
+        return NOTHING_DUE
+    if days == 0:
+        return "Scadentă azi"
+    if days == 1:
+        return "Mâine"
+    if days > 1:
+        return f"{days} zile"
+    return f"Întârziată cu {-days} {'zi' if days == -1 else 'zile'}"
+
+
+def _due_attrs(s: ContractSnapshot) -> dict[str, Any]:
+    due = s.next_due
+    return {
+        "data": due.isoformat() if due else None,
+        "zile": _days_left(s),
+        "suma": round(sum(to_float(i.get("balanceValue")) for i in s.unpaid), 2),
+    }
 
 
 def _latest_invoice_attrs(s: ContractSnapshot) -> dict[str, Any]:
@@ -252,13 +282,14 @@ SPECS: tuple[MylineSensorSpec, ...] = (
     ),
     MylineSensorSpec(
         key="due_date",
-        read=lambda s: s.next_due,
-        device_class=SensorDeviceClass.DATE,
+        read=_due_text,
+        extra=_due_attrs,
+        icon="mdi:calendar",
     ),
     MylineSensorSpec(
         key="days_to_due",
-        read=_days_left,
-        native_unit_of_measurement=UnitOfTime.DAYS,
+        read=_days_text,
+        extra=_due_attrs,
         icon="mdi:calendar-clock",
     ),
     MylineSensorSpec(
