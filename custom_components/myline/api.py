@@ -184,8 +184,9 @@ class MylineClient:
     def _classify_login_error(err: MylineError) -> None:
         if err.code == ERR_SECOND_FACTOR:
             extra = getattr(err, "extra", {}) or {}
+            # Identificatorul sesiunii de verificare vine în câmpul "description".
             raise MylineSecondFactor(
-                uuid=str(extra.get("uuid") or ""),
+                uuid=str(extra.get("uuid") or extra.get("description") or ""),
                 recipient=extra.get("secondFactorRecipient"),
                 channel=extra.get("secondFactorType"),
             ) from err

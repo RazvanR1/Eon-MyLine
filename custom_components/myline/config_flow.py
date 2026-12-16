@@ -16,7 +16,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -189,7 +189,7 @@ class MylineConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _try_login(self, errors: dict[str, str]) -> ConfigFlowResult | None:
         self._client = MylineClient(
-            http=async_get_clientsession(self.hass),
+            http=async_create_clientsession(self.hass),
             email=self._email,
             password=self._password,
         )

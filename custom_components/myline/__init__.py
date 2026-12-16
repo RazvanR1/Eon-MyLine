@@ -13,7 +13,7 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import MylineClient, MylineError, TokenSet
 from .const import (
@@ -97,7 +97,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MylineEntry) -> bool:
         )
 
     client = MylineClient(
-        http=async_get_clientsession(hass),
+        http=async_create_clientsession(hass),
         email=entry.data[CONF_EMAIL],
         password=entry.data[CONF_PASSWORD],
         tokens=TokenSet.from_store(entry.data.get(CONF_TOKENS)),
