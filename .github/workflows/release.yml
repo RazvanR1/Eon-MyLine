@@ -1,0 +1,52 @@
+name: Release
+
+# A new version in manifest.json, on main, becomes a GitHub release with the integration as a zip.
+# Home Assistant installs that zip (zip_release in hacs.json), so GitHub can count the downloads.
+# A release made by hand on GitHub gets the same zip.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "custom_components/*/manifest.json"
+      - ".github/workflows/release.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the zip
+        run: |
+          domain=$(basename "$(dirname custom_components/*/manifest.json)")
+          version=$(jq -r .version "custom_components/$domain/manifest.json")
+          zip=$(jq -r .filename hacs.json)
+          (cd "custom_components/$domain" && zip -qr "$GITHUB_WORKSPACE/$zip" . -x '*__pycache__*')
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "ZIP=$zip" >> "$GITHUB_ENV"
+      - name: Attach it to a release made by hand
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" "$ZIP" --clobber
+      - name: Create the release if this version has none
+        if: github.event_name != 'release'
+        run: |
+          for tag in "v$VERSION" "V$VERSION" "$VERSION"; do
+            if gh release view "$tag" >/dev/null 2>&1; then echo "Release $tag already exists"; exit 0; fi
+          done
+          if [ -f CHANGELOG.md ]; then awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md; fi
+          if [ -s notes.md ]; then notes=(--notes-file notes.md); else notes=(--generate-notes); fi
+          gh release create "v$VERSION" "$ZIP" --target "$GITHUB_SHA" --title "v$VERSION" --latest "${notes[@]}"

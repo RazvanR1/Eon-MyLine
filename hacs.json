@@ -2,5 +2,7 @@
   "name": "Myline (E.ON România)",
   "render_readme": true,
   "homeassistant": "2025.1.0",
-  "country": "RO"
+  "country": "RO",
+  "zip_release": true,
+  "filename": "myline.zip"
 }
